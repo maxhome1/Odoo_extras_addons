@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <record id="view_production_lot_form_boat" model="ir.ui.view">
+        <field name="name">stock.production.lot.form.boat</field>
+        <field name="model">stock.production.lot</field>
+        <field name="inherit_id" ref="stock.view_production_lot_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//div[@name='button_box']" position="inside">
+                <field name="is_boat" invisible="1"/>
+                <button name="action_open_boat_hull" type="object"
+                        class="oe_stat_button" icon="fa-ship" string="Scheda barca"
+                        attrs="{'invisible': [('is_boat', '=', False)]}"/>
+                <button name="action_view_installed_in" type="object"
+                        class="oe_stat_button" icon="fa-anchor"
+                        attrs="{'invisible': [('installed_in_count', '=', 0)]}">
+                    <field name="installed_in_count" widget="statinfo" string="Installato su"/>
+                </button>
+            </xpath>
+        </field>
+    </record>
+
+</odoo>

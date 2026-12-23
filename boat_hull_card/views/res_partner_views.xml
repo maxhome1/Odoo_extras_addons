@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <record id="view_partner_form_boat" model="ir.ui.view">
+        <field name="name">res.partner.form.boat</field>
+        <field name="model">res.partner</field>
+        <field name="inherit_id" ref="base.view_partner_form"/>
+        <field name="groups_id" eval="[(4, ref('stock.group_stock_user')), (4, ref('sales_team.group_sale_salesman'))]"/>
+        <field name="arch" type="xml">
+            <xpath expr="//div[@name='button_box']" position="inside">
+                <button name="action_view_boats" type="object"
+                        class="oe_stat_button" icon="fa-ship"
+                        attrs="{'invisible': [('boat_count', '=', 0)]}">
+                    <field name="boat_count" widget="statinfo" string="Barche"/>
+                </button>
+            </xpath>
+            <xpath expr="//notebook" position="inside">
+                <page string="Barche" name="boats"
+                      attrs="{'invisible': [('boat_count', '=', 0)]}">
+                    <field name="boat_ownership_ids" readonly="1">
+                        <tree decoration-bf="is_current" decoration-muted="not is_current">
+                            <field name="hull_id"/>
+                            <field name="hull_product_id"/>
+                            <field name="date_start"/>
+                            <field name="date_end"/>
+                            <field name="note"/>
+                            <field name="is_current" invisible="1"/>
+                        </tree>
+                    </field>
+                </page>
+            </xpath>
+        </field>
+    </record>
+
+</odoo>

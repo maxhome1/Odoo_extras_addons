@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <record id="boat_hull_ownership_view_tree" model="ir.ui.view">
+        <field name="name">boat.hull.ownership.tree</field>
+        <field name="model">boat.hull.ownership</field>
+        <field name="arch" type="xml">
+            <tree editable="top" decoration-bf="is_current">
+                <field name="hull_id"/>
+                <field name="hull_product_id"/>
+                <field name="partner_id"/>
+                <field name="date_start"/>
+                <field name="date_end"/>
+                <field name="note"/>
+                <field name="is_current" invisible="1"/>
+            </tree>
+        </field>
+    </record>
+
+    <record id="boat_hull_ownership_view_search" model="ir.ui.view">
+        <field name="name">boat.hull.ownership.search</field>
+        <field name="model">boat.hull.ownership</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="hull_id"/>
+                <field name="partner_id"/>
+                <field name="hull_product_id"/>
+                <filter name="current" string="Proprietari attuali"
+                        domain="[('is_current', '=', True)]"/>
+                <filter name="previous" string="Proprietari precedenti"
+                        domain="[('is_current', '=', False)]"/>
+                <group expand="0" string="Raggruppa per">
+                    <filter name="group_hull" string="Barca"
+                            context="{'group_by': 'hull_id'}"/>
+                    <filter name="group_partner" string="Proprietario"
+                            context="{'group_by': 'partner_id'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_boat_hull_ownership" model="ir.actions.act_window">
+        <field name="name">Storico proprietari</field>
+        <field name="res_model">boat.hull.ownership</field>
+        <field name="view_mode">tree</field>
+        <field name="search_view_id" ref="boat_hull_ownership_view_search"/>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Nessun proprietario registrato</p>
+            <p>Lo storico si aggiorna da solo quando cambi l'armatore di una barca.
+               I proprietari precedenti delle barche già consegnate si possono
+               importare da file.</p>
+        </field>
+    </record>
+
+</odoo>

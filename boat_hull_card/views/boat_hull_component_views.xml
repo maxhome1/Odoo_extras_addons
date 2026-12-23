@@ -1,0 +1,115 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <record id="boat_hull_component_view_tree" model="ir.ui.view">
+        <field name="name">boat.hull.component.tree</field>
+        <field name="model">boat.hull.component</field>
+        <field name="arch" type="xml">
+            <tree decoration-muted="state == 'removed'">
+                <field name="hull_id"/>
+                <field name="hull_product_id"/>
+                <field name="owner_id"/>
+                <field name="position"/>
+                <field name="product_id"/>
+                <field name="lot_id"/>
+                <field name="qty"/>
+                <field name="uom_id" groups="uom.group_uom"/>
+                <field name="install_date"/>
+                <field name="removal_date"/>
+                <field name="origin"/>
+                <field name="state"/>
+            </tree>
+        </field>
+    </record>
+
+    <record id="boat_hull_component_view_form" model="ir.ui.view">
+        <field name="name">boat.hull.component.form</field>
+        <field name="model">boat.hull.component</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_remove" type="object" string="Segna come rimosso"
+                            states="installed"/>
+                    <button name="action_reinstall" type="object" string="Reinstalla"
+                            states="removed"/>
+                    <field name="state" widget="statusbar"/>
+                </header>
+                <sheet>
+                    <group>
+                        <group string="Componente">
+                            <field name="hull_id"/>
+                            <field name="product_id"/>
+                            <field name="tracking" invisible="1"/>
+                            <field name="lot_id"
+                                   domain="[('product_id', '=', product_id)]"
+                                   context="{'default_product_id': product_id}"
+                                   attrs="{'invisible': [('tracking', '=', 'none')]}"/>
+                            <label for="qty"/>
+                            <div class="o_row">
+                                <field name="qty"/>
+                                <field name="uom_id" groups="uom.group_uom"/>
+                            </div>
+                            <field name="position"/>
+                        </group>
+                        <group string="Storia">
+                            <field name="origin"/>
+                            <field name="install_date"/>
+                            <field name="removal_date"/>
+                            <field name="production_id"/>
+                            <field name="repair_id"/>
+                            <field name="removal_repair_id"/>
+                        </group>
+                    </group>
+                    <field name="note" placeholder="Note..."/>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="boat_hull_component_view_search" model="ir.ui.view">
+        <field name="name">boat.hull.component.search</field>
+        <field name="model">boat.hull.component</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="product_id"/>
+                <field name="lot_id"/>
+                <field name="hull_id"/>
+                <field name="owner_id"/>
+                <field name="position"/>
+                <filter name="installed" string="Installati"
+                        domain="[('state', '=', 'installed')]"/>
+                <filter name="removed" string="Rimossi"
+                        domain="[('state', '=', 'removed')]"/>
+                <separator/>
+                <filter name="from_production" string="Da produzione"
+                        domain="[('origin', '=', 'production')]"/>
+                <filter name="from_aftersales" string="Post-vendita"
+                        domain="[('origin', '=', 'aftersales')]"/>
+                <group expand="0" string="Raggruppa per">
+                    <filter name="group_hull" string="Barca"
+                            context="{'group_by': 'hull_id'}"/>
+                    <filter name="group_model" string="Modello barca"
+                            context="{'group_by': 'hull_product_id'}"/>
+                    <filter name="group_product" string="Componente"
+                            context="{'group_by': 'product_id'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_boat_hull_component" model="ir.actions.act_window">
+        <field name="name">Componenti installati</field>
+        <field name="res_model">boat.hull.component</field>
+        <field name="view_mode">tree,form</field>
+        <field name="search_view_id" ref="boat_hull_component_view_search"/>
+        <field name="context">{'search_default_installed': 1}</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Nessun componente registrato</p>
+            <p>I componenti tracciati vengono importati in automatico alla
+               chiusura degli ordini di produzione e aggiornati dalle
+               riparazioni. Per le barche già consegnate si possono importare
+               da file (Preferiti › Importa).</p>
+        </field>
+    </record>
+
+</odoo>

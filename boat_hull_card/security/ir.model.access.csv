@@ -1,0 +1,10 @@
+id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
+access_boat_hull_user,boat.hull magazzino,model_boat_hull,stock.group_stock_user,1,1,1,0
+access_boat_hull_manager,boat.hull responsabile,model_boat_hull,stock.group_stock_manager,1,1,1,1
+access_boat_hull_sale,boat.hull vendite,model_boat_hull,sales_team.group_sale_salesman,1,0,0,0
+access_boat_hull_component_user,boat.hull.component magazzino,model_boat_hull_component,stock.group_stock_user,1,1,1,0
+access_boat_hull_component_manager,boat.hull.component responsabile,model_boat_hull_component,stock.group_stock_manager,1,1,1,1
+access_boat_hull_component_sale,boat.hull.component vendite,model_boat_hull_component,sales_team.group_sale_salesman,1,0,0,0
+access_boat_hull_ownership_user,boat.hull.ownership magazzino,model_boat_hull_ownership,stock.group_stock_user,1,1,1,0
+access_boat_hull_ownership_manager,boat.hull.ownership responsabile,model_boat_hull_ownership,stock.group_stock_manager,1,1,1,1
+access_boat_hull_ownership_sale,boat.hull.ownership vendite,model_boat_hull_ownership,sales_team.group_sale_salesman,1,0,0,0

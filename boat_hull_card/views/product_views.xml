@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <record id="product_template_form_view_boat" model="ir.ui.view">
+        <field name="name">product.template.form.boat</field>
+        <field name="model">product.template</field>
+        <field name="inherit_id" ref="product.product_template_form_view"/>
+        <field name="arch" type="xml">
+            <xpath expr="//group[@name='group_general']" position="inside">
+                <field name="is_boat"/>
+            </xpath>
+            <xpath expr="//notebook" position="inside">
+                <page string="Compatibilità barche" name="boat_compatibility"
+                      attrs="{'invisible': [('is_boat', '=', True)]}">
+                    <field name="compatible_boat_tmpl_ids" widget="many2many_tags"/>
+                </page>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="product_template_search_view_boat" model="ir.ui.view">
+        <field name="name">product.template.search.boat</field>
+        <field name="model">product.template</field>
+        <field name="inherit_id" ref="product.product_template_search_view"/>
+        <field name="arch" type="xml">
+            <xpath expr="//search" position="inside">
+                <field name="compatible_boat_tmpl_ids" string="Compatibile con"/>
+                <filter name="is_boat" string="Imbarcazioni"
+                        domain="[('is_boat', '=', True)]"/>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="action_boat_models" model="ir.actions.act_window">
+        <field name="name">Modelli di barca</field>
+        <field name="res_model">product.template</field>
+        <field name="view_mode">kanban,tree,form</field>
+        <field name="domain">[('is_boat', '=', True)]</field>
+        <field name="context">{'default_is_boat': True, 'default_type': 'product', 'default_tracking': 'serial'}</field>
+    </record>
+
+    <record id="action_boat_spare_parts" model="ir.actions.act_window">
+        <field name="name">Ricambi e accessori compatibili</field>
+        <field name="res_model">product.template</field>
+        <field name="view_mode">tree,kanban,form</field>
+        <field name="domain">[('compatible_boat_tmpl_ids', '!=', False)]</field>
+    </record>
+
+</odoo>
