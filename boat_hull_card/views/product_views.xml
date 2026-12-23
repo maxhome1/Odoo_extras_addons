@@ -11,7 +11,7 @@
             </xpath>
             <xpath expr="//notebook" position="inside">
                 <page string="Compatibilità barche" name="boat_compatibility"
-                      attrs="{'invisible': [('is_boat', '=', True)]}">
+                      invisible="is_boat">
                     <field name="compatible_boat_tmpl_ids" widget="many2many_tags"/>
                 </page>
             </xpath>
@@ -34,15 +34,15 @@
     <record id="action_boat_models" model="ir.actions.act_window">
         <field name="name">Modelli di barca</field>
         <field name="res_model">product.template</field>
-        <field name="view_mode">kanban,tree,form</field>
+        <field name="view_mode">kanban,list,form</field>
         <field name="domain">[('is_boat', '=', True)]</field>
-        <field name="context">{'default_is_boat': True, 'default_type': 'product', 'default_tracking': 'serial'}</field>
+        <field name="context">{'default_is_boat': True, 'default_type': 'consu', 'default_is_storable': True, 'default_tracking': 'serial'}</field>
     </record>
 
     <record id="action_boat_spare_parts" model="ir.actions.act_window">
         <field name="name">Ricambi e accessori compatibili</field>
         <field name="res_model">product.template</field>
-        <field name="view_mode">tree,kanban,form</field>
+        <field name="view_mode">list,kanban,form</field>
         <field name="domain">[('compatible_boat_tmpl_ids', '!=', False)]</field>
     </record>
 

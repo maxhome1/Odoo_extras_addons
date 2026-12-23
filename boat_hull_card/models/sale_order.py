@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 from odoo import api, fields, models
 
 
@@ -6,9 +5,7 @@ class SaleOrder(models.Model):
     _inherit = 'sale.order'
 
     boat_hull_id = fields.Many2one(
-        'boat.hull', 'Barca', index=True, track_visibility='onchange',
-        readonly=True,
-        states={'draft': [('readonly', False)], 'sent': [('readonly', False)]},
+        'boat.hull', 'Barca', index=True, tracking=True,
         help="Barca a cui sono destinati i ricambi/accessori dell'ordine.")
 
     @api.onchange('boat_hull_id')

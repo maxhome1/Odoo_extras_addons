@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 from odoo import api, fields, models, _
 from odoo.exceptions import ValidationError
 
@@ -8,29 +7,28 @@ class BoatHull(models.Model):
     _description = 'Scheda barca'
     _inherit = ['mail.thread', 'mail.activity.mixin']
     _order = 'build_year desc, id desc'
+    _rec_names_search = ['name', 'hin', 'lot_id.name']
 
-    name = fields.Char('Nome imbarcazione', track_visibility='onchange')
+    name = fields.Char('Nome imbarcazione', tracking=True)
     active = fields.Boolean(default=True)
     company_id = fields.Many2one(
-        'res.company', 'Azienda',
-        default=lambda self: self.env.user.company_id)
+        'res.company', 'Azienda', default=lambda self: self.env.company)
 
     # --- Scafo -------------------------------------------------------------
     product_id = fields.Many2one(
         'product.product', 'Modello', required=True, index=True,
-        domain=[('is_boat', '=', True)], track_visibility='onchange')
+        domain=[('is_boat', '=', True)], tracking=True)
     lot_id = fields.Many2one(
-        'stock.production.lot', 'Matricola scafo', required=True,
-        index=True, ondelete='restrict', copy=False,
-        track_visibility='onchange')
-    hin = fields.Char('HIN / CIN', copy=False, track_visibility='onchange')
+        'stock.lot', 'Matricola scafo', required=True, index=True,
+        ondelete='restrict', copy=False, tracking=True)
+    hin = fields.Char('HIN / CIN', copy=False, tracking=True)
     registration = fields.Char('Iscrizione / targa')
-    # Testo a 4 cifre: un Integer in Odoo 12 verrebbe mostrato come "2.009"
+    # Testo a 4 cifre: un Integer verrebbe mostrato come "2.009"
     build_year = fields.Char('Anno di costruzione', size=4)
 
     # --- Armatore e consegna ----------------------------------------------
     owner_id = fields.Many2one(
-        'res.partner', 'Armatore', index=True, track_visibility='onchange')
+        'res.partner', 'Armatore', index=True, tracking=True)
     owner_since = fields.Date(
         'Armatore dal', compute='_compute_owner_since',
         inverse='_inverse_owner_since',
@@ -38,7 +36,7 @@ class BoatHull(models.Model):
              "Se vuota: data di consegna o data della modifica.")
     ownership_ids = fields.One2many(
         'boat.hull.ownership', 'hull_id', 'Storico proprietari')
-    delivery_date = fields.Date('Data di consegna', track_visibility='onchange')
+    delivery_date = fields.Date('Data di consegna', tracking=True)
     warranty_end_date = fields.Date('Fine garanzia')
     home_port = fields.Char('Porto di stazionamento')
 
@@ -47,8 +45,7 @@ class BoatHull(models.Model):
         ('built', 'Costruita'),
         ('delivered', 'Consegnata'),
         ('retired', 'Dismessa'),
-    ], string='Stato', default='construction', required=True,
-        track_visibility='onchange')
+    ], string='Stato', default='construction', required=True, tracking=True)
     note = fields.Html('Note')
 
     # --- Relazioni ---------------------------------------------------------
@@ -68,12 +65,20 @@ class BoatHull(models.Model):
         ('lot_uniq', 'unique(lot_id)',
          'Esiste già una scheda barca per questa matricola.'),
         ('hin_uniq', 'unique(hin, company_id)',
-         'Questo HIN / CIN è già usato da un\'altra barca.'),
+         "Questo HIN / CIN è già usato da un'altra barca."),
     ]
 
     # ----------------------------------------------------------------------
     # Compute
     # ----------------------------------------------------------------------
+    @api.depends('lot_id.name', 'name')
+    def _compute_display_name(self):
+        for hull in self:
+            label = hull.lot_id.name or ''
+            if hull.name:
+                label = '%s - %s' % (label, hull.name) if label else hull.name
+            hull.display_name = label
+
     @api.depends('component_ids.state')
     def _compute_component_count(self):
         for hull in self:
@@ -111,30 +116,29 @@ class BoatHull(models.Model):
     # ----------------------------------------------------------------------
     # Storico proprietari: aggiornato quando cambia l'armatore
     # ----------------------------------------------------------------------
-    @api.model
-    def create(self, vals):
-        # Dal client la data arriva come testo 'AAAA-MM-GG': convertila
-        since = fields.Date.to_date(vals.pop('owner_since', False) or None)
-        hull = super(BoatHull, self).create(vals)
-        if hull.owner_id:
-            start = since or hull.delivery_date \
-                or fields.Date.context_today(self)
-            self.env['boat.hull.ownership'].create({
-                'hull_id': hull.id,
-                'partner_id': hull.owner_id.id,
-                'date_start': start,
-            })
-        return hull
+    @api.model_create_multi
+    def create(self, vals_list):
+        since_list = [fields.Date.to_date(vals.pop('owner_since', False) or None)
+                      for vals in vals_list]
+        hulls = super().create(vals_list)
+        today = fields.Date.context_today(self)
+        Ownership = self.env['boat.hull.ownership']
+        for hull, since in zip(hulls, since_list):
+            if hull.owner_id:
+                Ownership.create({
+                    'hull_id': hull.id,
+                    'partner_id': hull.owner_id.id,
+                    'date_start': since or hull.delivery_date or today,
+                })
+        return hulls
 
-    @api.multi
     def write(self, vals):
         since = None
         if 'owner_since' in vals:
             # Dal client la data arriva come testo 'AAAA-MM-GG': convertila
-            since = fields.Date.to_date(vals.pop('owner_since') or None) \
-                or False
+            since = fields.Date.to_date(vals.pop('owner_since') or None) or False
         old_owner = {hull.id: hull.owner_id for hull in self}
-        res = super(BoatHull, self).write(vals)
+        res = super().write(vals)
         Ownership = self.env['boat.hull.ownership']
         today = fields.Date.context_today(self)
         for hull in self:
@@ -163,14 +167,6 @@ class BoatHull(models.Model):
     # ----------------------------------------------------------------------
     # Vincoli e onchange
     # ----------------------------------------------------------------------
-    @api.constrains('lot_id', 'product_id')
-    def _check_lot_product(self):
-        for hull in self:
-            if hull.lot_id and hull.lot_id.product_id != hull.product_id:
-                raise ValidationError(_(
-                    "La matricola %s non appartiene al modello %s.")
-                    % (hull.lot_id.name, hull.product_id.display_name))
-
     @api.constrains('build_year')
     def _check_build_year(self):
         for hull in self:
@@ -180,73 +176,53 @@ class BoatHull(models.Model):
                 raise ValidationError(_(
                     "L'anno di costruzione deve essere di 4 cifre, es. 2009."))
 
+    @api.constrains('lot_id', 'product_id')
+    def _check_lot_product(self):
+        for hull in self:
+            if hull.lot_id and hull.lot_id.product_id != hull.product_id:
+                raise ValidationError(_(
+                    "La matricola %(lot)s non appartiene al modello %(model)s.",
+                    lot=hull.lot_id.name, model=hull.product_id.display_name))
+
     @api.onchange('product_id')
     def _onchange_product_id(self):
         if self.lot_id and self.lot_id.product_id != self.product_id:
             self.lot_id = False
 
     # ----------------------------------------------------------------------
-    # Nome e ricerca: "MATRICOLA - Nome" e ricerca per nome, HIN, matricola
-    # ----------------------------------------------------------------------
-    @api.multi
-    def name_get(self):
-        result = []
-        for hull in self:
-            label = hull.lot_id.name or ''
-            if hull.name:
-                label = '%s - %s' % (label, hull.name) if label else hull.name
-            result.append((hull.id, label))
-        return result
-
-    @api.model
-    def _name_search(self, name, args=None, operator='ilike', limit=100,
-                     name_get_uid=None):
-        args = list(args or [])
-        domain = []
-        if name:
-            domain = ['|', '|',
-                      ('name', operator, name),
-                      ('hin', operator, name),
-                      ('lot_id.name', operator, name)]
-        access_uid = name_get_uid or self._uid
-        ids = self._search(domain + args, limit=limit,
-                           access_rights_uid=access_uid)
-        return self.browse(ids).sudo(access_uid).name_get()
-
-    # ----------------------------------------------------------------------
     # Helper
     # ----------------------------------------------------------------------
     def _get_productions(self):
-        """Ordini di produzione che hanno prodotto questa matricola."""
+        """Ordini di produzione che hanno prodotto questa matricola.
+
+        Si passa dalle righe di movimento (e non solo da lot_producing_id)
+        così funziona anche per gli ordini migrati da Odoo 12."""
         self.ensure_one()
+        Production = self.env['mrp.production'].sudo()
         if not self.lot_id:
-            return self.env['mrp.production']
+            return Production
         lines = self.env['stock.move.line'].sudo().search([
             ('lot_id', '=', self.lot_id.id),
             ('state', '=', 'done'),
             ('move_id.production_id', '!=', False),
         ])
-        return lines.mapped('move_id.production_id')
+        productions = lines.move_id.production_id
+        productions |= Production.search([
+            ('lot_producing_id', '=', self.lot_id.id),
+            ('state', '=', 'done'),
+        ])
+        return productions
 
     def _get_invoices(self):
         self.ensure_one()
-        invoices = self.sale_order_ids.mapped('invoice_ids')
-        invoices |= self.repair_ids.mapped('invoice_id')
-        return invoices
+        orders = self.sale_order_ids | self.repair_ids.sale_order_id
+        return orders.invoice_ids
 
     def _get_production_component_lines(self, production):
         """Righe di consumo (con matricola/lotto) relative a questo scafo."""
         self.ensure_one()
-        raw_lines = production.move_raw_ids.mapped('move_line_ids').filtered(
+        return production.move_raw_ids.move_line_ids.filtered(
             lambda l: l.state == 'done' and l.lot_id)
-        finished_lots = production.move_finished_ids.filtered(
-            lambda m: m.product_id == production.product_id
-        ).mapped('move_line_ids.lot_id')
-        if len(finished_lots) > 1:
-            # Ordine con piu' scafi: tieni solo i consumi assegnati a questo
-            raw_lines = raw_lines.filtered(
-                lambda l: l.lot_produced_id == self.lot_id)
-        return raw_lines
 
     @api.model
     def _get_or_create_from_lot(self, lot):
@@ -264,22 +240,22 @@ class BoatHull(models.Model):
     # ----------------------------------------------------------------------
     # Azioni
     # ----------------------------------------------------------------------
-    @api.multi
     def action_sync_from_production(self):
         """Importa i componenti tracciati consumati negli ordini di
-        produzione dello scafo. Le righe gia' importate vengono saltate."""
+        produzione dello scafo. Le righe già importate vengono saltate."""
         Component = self.env['boat.hull.component']
         for hull in self:
-            known = hull.component_ids.mapped('move_line_id')
+            known = hull.component_ids.move_line_id
             created = Component
-            for production in hull._get_productions():
+            productions = hull._get_productions()
+            for production in productions:
                 lines = hull._get_production_component_lines(production)
                 for line in lines - known:
                     created |= Component.create({
                         'hull_id': hull.id,
                         'product_id': line.product_id.id,
                         'lot_id': line.lot_id.id,
-                        'qty': line.qty_done,
+                        'qty': line.quantity,
                         'install_date': fields.Date.context_today(
                             self, line.date),
                         'origin': 'production',
@@ -288,17 +264,14 @@ class BoatHull(models.Model):
                     })
             if created:
                 hull.message_post(body=_(
-                    "%d componenti importati dalla produzione.")
-                    % len(created))
-            if hull.state == 'construction' and hull._get_productions():
+                    "%s componenti importati dalla produzione.", len(created)))
+            if hull.state == 'construction' and productions:
                 hull.state = 'built'
         return True
 
-    @api.multi
     def action_set_built(self):
         self.write({'state': 'built'})
 
-    @api.multi
     def action_set_delivered(self):
         today = fields.Date.context_today(self)
         for hull in self:
@@ -307,15 +280,15 @@ class BoatHull(models.Model):
                 'delivery_date': hull.delivery_date or today,
             })
 
-    @api.multi
     def action_set_retired(self):
         self.write({'state': 'retired'})
 
-    @api.multi
+    def _action(self, xmlid):
+        return self.env['ir.actions.act_window']._for_xml_id(xmlid)
+
     def action_view_components(self):
         self.ensure_one()
-        action = self.env.ref(
-            'boat_hull_card.action_boat_hull_component').read()[0]
+        action = self._action('boat_hull_card.action_boat_hull_component')
         action['domain'] = [('hull_id', '=', self.id)]
         action['context'] = {
             'default_hull_id': self.id,
@@ -323,18 +296,16 @@ class BoatHull(models.Model):
         }
         return action
 
-    @api.multi
     def action_view_productions(self):
         self.ensure_one()
-        action = self.env.ref('mrp.mrp_production_action').read()[0]
+        action = self._action('mrp.mrp_production_action')
         action['domain'] = [('id', 'in', self._get_productions().ids)]
         action['context'] = {}
         return action
 
-    @api.multi
     def action_view_repairs(self):
         self.ensure_one()
-        action = self.env.ref('repair.action_repair_order_tree').read()[0]
+        action = self._action('repair.action_repair_order_tree')
         action['domain'] = [('boat_hull_id', '=', self.id)]
         action['context'] = {
             'default_boat_hull_id': self.id,
@@ -344,10 +315,9 @@ class BoatHull(models.Model):
         }
         return action
 
-    @api.multi
     def action_view_sale_orders(self):
         self.ensure_one()
-        action = self.env.ref('sale.action_orders').read()[0]
+        action = self._action('sale.action_orders')
         action['domain'] = [('boat_hull_id', '=', self.id)]
         action['context'] = {
             'default_boat_hull_id': self.id,
@@ -355,10 +325,9 @@ class BoatHull(models.Model):
         }
         return action
 
-    @api.multi
     def action_view_invoices(self):
         self.ensure_one()
-        action = self.env.ref('account.action_invoice_tree1').read()[0]
+        action = self._action('account.action_move_out_invoice_type')
         action['domain'] = [('id', 'in', self._get_invoices().ids)]
-        action['context'] = {'type': 'out_invoice'}
+        action['context'] = {'default_move_type': 'out_invoice'}
         return action

@@ -1,11 +1,10 @@
-# -*- coding: utf-8 -*-
 from odoo import api, fields, models
 
 
-class StockProductionLot(models.Model):
-    _inherit = 'stock.production.lot'
+class StockLot(models.Model):
+    _inherit = 'stock.lot'
 
-    is_boat = fields.Boolean(related='product_id.is_boat', readonly=True)
+    is_boat = fields.Boolean(related='product_id.is_boat')
     boat_hull_ids = fields.One2many('boat.hull', 'lot_id', 'Scheda barca')
     installed_in_ids = fields.One2many(
         'boat.hull.component', 'lot_id', 'Installato su')
@@ -17,7 +16,6 @@ class StockProductionLot(models.Model):
             lot.installed_in_count = len(lot.installed_in_ids.filtered(
                 lambda c: c.state == 'installed'))
 
-    @api.multi
     def action_open_boat_hull(self):
         """Apre la scheda barca della matricola (la crea se manca)."""
         self.ensure_one()
@@ -32,11 +30,10 @@ class StockProductionLot(models.Model):
             'target': 'current',
         }
 
-    @api.multi
     def action_view_installed_in(self):
         self.ensure_one()
-        action = self.env.ref(
-            'boat_hull_card.action_boat_hull_component').read()[0]
+        action = self.env['ir.actions.act_window']._for_xml_id(
+            'boat_hull_card.action_boat_hull_component')
         action['domain'] = [('lot_id', '=', self.id)]
         action['context'] = {}
         return action

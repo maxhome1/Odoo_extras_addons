@@ -2,23 +2,23 @@
 <odoo>
 
     <record id="boat_hull_component_view_tree" model="ir.ui.view">
-        <field name="name">boat.hull.component.tree</field>
+        <field name="name">boat.hull.component.list</field>
         <field name="model">boat.hull.component</field>
         <field name="arch" type="xml">
-            <tree decoration-muted="state == 'removed'">
+            <list decoration-muted="state == 'removed'">
                 <field name="hull_id"/>
-                <field name="hull_product_id"/>
-                <field name="owner_id"/>
+                <field name="hull_product_id" optional="show"/>
+                <field name="owner_id" optional="show"/>
                 <field name="position"/>
                 <field name="product_id"/>
                 <field name="lot_id"/>
                 <field name="qty"/>
                 <field name="uom_id" groups="uom.group_uom"/>
                 <field name="install_date"/>
-                <field name="removal_date"/>
+                <field name="removal_date" optional="show"/>
                 <field name="origin"/>
                 <field name="state"/>
-            </tree>
+            </list>
         </field>
     </record>
 
@@ -29,9 +29,9 @@
             <form>
                 <header>
                     <button name="action_remove" type="object" string="Segna come rimosso"
-                            states="installed"/>
+                            invisible="state != 'installed'"/>
                     <button name="action_reinstall" type="object" string="Reinstalla"
-                            states="removed"/>
+                            invisible="state != 'removed'"/>
                     <field name="state" widget="statusbar"/>
                 </header>
                 <sheet>
@@ -43,7 +43,7 @@
                             <field name="lot_id"
                                    domain="[('product_id', '=', product_id)]"
                                    context="{'default_product_id': product_id}"
-                                   attrs="{'invisible': [('tracking', '=', 'none')]}"/>
+                                   invisible="tracking == 'none'"/>
                             <label for="qty"/>
                             <div class="o_row">
                                 <field name="qty"/>
@@ -85,7 +85,7 @@
                         domain="[('origin', '=', 'production')]"/>
                 <filter name="from_aftersales" string="Post-vendita"
                         domain="[('origin', '=', 'aftersales')]"/>
-                <group expand="0" string="Raggruppa per">
+                <group>
                     <filter name="group_hull" string="Barca"
                             context="{'group_by': 'hull_id'}"/>
                     <filter name="group_model" string="Modello barca"
@@ -100,7 +100,7 @@
     <record id="action_boat_hull_component" model="ir.actions.act_window">
         <field name="name">Componenti installati</field>
         <field name="res_model">boat.hull.component</field>
-        <field name="view_mode">tree,form</field>
+        <field name="view_mode">list,form</field>
         <field name="search_view_id" ref="boat_hull_component_view_search"/>
         <field name="context">{'search_default_installed': 1}</field>
         <field name="help" type="html">
@@ -108,7 +108,7 @@
             <p>I componenti tracciati vengono importati in automatico alla
                chiusura degli ordini di produzione e aggiornati dalle
                riparazioni. Per le barche già consegnate si possono importare
-               da file (Preferiti › Importa).</p>
+               da file (Azioni › Importa record).</p>
         </field>
     </record>
 

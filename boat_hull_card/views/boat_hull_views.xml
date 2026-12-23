@@ -2,21 +2,23 @@
 <odoo>
 
     <record id="boat_hull_view_tree" model="ir.ui.view">
-        <field name="name">boat.hull.tree</field>
+        <field name="name">boat.hull.list</field>
         <field name="model">boat.hull</field>
         <field name="arch" type="xml">
-            <tree decoration-info="state == 'construction'"
+            <list decoration-info="state == 'construction'"
                   decoration-muted="state == 'retired'">
                 <field name="lot_id"/>
                 <field name="name"/>
                 <field name="product_id"/>
-                <field name="hin"/>
+                <field name="hin" optional="show"/>
                 <field name="build_year"/>
                 <field name="owner_id"/>
-                <field name="delivery_date"/>
-                <field name="warranty_end_date"/>
-                <field name="state"/>
-            </tree>
+                <field name="delivery_date" optional="show"/>
+                <field name="warranty_end_date" optional="hide"/>
+                <field name="state" widget="badge"
+                       decoration-info="state == 'construction'"
+                       decoration-success="state == 'delivered'"/>
+            </list>
         </field>
     </record>
 
@@ -30,11 +32,11 @@
                             string="Aggiorna da produzione"
                             help="Importa i componenti tracciati consumati negli ordini di produzione di questo scafo"/>
                     <button name="action_set_built" type="object" string="Costruita"
-                            states="construction"/>
+                            invisible="state != 'construction'"/>
                     <button name="action_set_delivered" type="object" string="Segna consegnata"
-                            class="oe_highlight" states="construction,built"/>
+                            class="oe_highlight" invisible="state not in ('construction', 'built')"/>
                     <button name="action_set_retired" type="object" string="Dismessa"
-                            states="delivered"/>
+                            invisible="state != 'delivered'"/>
                     <field name="state" widget="statusbar"
                            statusbar_visible="construction,built,delivered"/>
                 </header>
@@ -60,14 +62,12 @@
                                 class="oe_stat_button" icon="fa-pencil-square-o">
                             <field name="invoice_count" widget="statinfo" string="Fatture"/>
                         </button>
-                        <button name="toggle_active" type="object"
-                                class="oe_stat_button" icon="fa-archive">
-                            <field name="active" widget="boolean_button"
-                                   options='{"terminology": "archive"}'/>
-                        </button>
                     </div>
+                    <widget name="web_ribbon" title="Archiviata" bg_color="text-bg-danger"
+                            invisible="active"/>
+                    <field name="active" invisible="1"/>
                     <div class="oe_title">
-                        <h1><field name="display_name"/></h1>
+                        <h1><field name="display_name" readonly="1"/></h1>
                     </div>
                     <group>
                         <group string="Scafo">
@@ -82,7 +82,7 @@
                         </group>
                         <group string="Armatore e consegna">
                             <field name="owner_id"/>
-                            <field name="owner_since" attrs="{'invisible': [('owner_id', '=', False)]}"/>
+                            <field name="owner_since" invisible="not owner_id"/>
                             <field name="delivery_date"/>
                             <field name="warranty_end_date"/>
                             <field name="home_port"/>
@@ -92,7 +92,7 @@
                     <notebook>
                         <page string="Componenti" name="components">
                             <field name="component_ids">
-                                <tree editable="bottom" decoration-muted="state == 'removed'">
+                                <list editable="bottom" decoration-muted="state == 'removed'">
                                     <field name="position"/>
                                     <field name="product_id"/>
                                     <field name="lot_id"
@@ -105,19 +105,19 @@
                                     <field name="removal_date" readonly="1"/>
                                     <button name="action_remove" type="object"
                                             icon="fa-times" title="Segna come rimosso"
-                                            attrs="{'invisible': [('state', '!=', 'installed')]}"/>
-                                </tree>
+                                            invisible="state != 'installed'"/>
+                                </list>
                             </field>
                         </page>
                         <page string="Proprietari" name="owners">
                             <field name="ownership_ids">
-                                <tree editable="bottom" decoration-bf="is_current">
+                                <list editable="bottom" decoration-bf="is_current">
                                     <field name="partner_id"/>
                                     <field name="date_start"/>
                                     <field name="date_end"/>
                                     <field name="note"/>
-                                    <field name="is_current" invisible="1"/>
-                                </tree>
+                                    <field name="is_current" column_invisible="1"/>
+                                </list>
                             </field>
                             <p class="text-muted">
                                 Quando cambi l'armatore, la riga del proprietario precedente
@@ -129,11 +129,7 @@
                         </page>
                     </notebook>
                 </sheet>
-                <div class="oe_chatter">
-                    <field name="message_follower_ids" widget="mail_followers"/>
-                    <field name="activity_ids" widget="mail_activity"/>
-                    <field name="message_ids" widget="mail_thread"/>
-                </div>
+                <chatter/>
             </form>
         </field>
     </record>
@@ -158,7 +154,7 @@
                 <separator/>
                 <filter name="archived" string="Archiviate"
                         domain="[('active', '=', False)]"/>
-                <group expand="0" string="Raggruppa per">
+                <group>
                     <filter name="group_product" string="Modello"
                             context="{'group_by': 'product_id'}"/>
                     <filter name="group_owner" string="Armatore"
@@ -175,7 +171,7 @@
     <record id="action_boat_hull" model="ir.actions.act_window">
         <field name="name">Schede barca</field>
         <field name="res_model">boat.hull</field>
-        <field name="view_mode">tree,form</field>
+        <field name="view_mode">list,form</field>
         <field name="search_view_id" ref="boat_hull_view_search"/>
         <field name="help" type="html">
             <p class="o_view_nocontent_smiling_face">Crea la prima scheda barca</p>

@@ -6,19 +6,19 @@
         <field name="model">repair.order</field>
         <field name="inherit_id" ref="repair.view_repair_order_form"/>
         <field name="arch" type="xml">
-            <xpath expr="//field[@name='product_id']" position="before">
-                <field name="boat_hull_id"/>
+            <xpath expr="//sheet/group/group/field[@name='partner_id']" position="after">
+                <field name="boat_hull_id" readonly="state in ('cancel', 'done')"/>
             </xpath>
         </field>
     </record>
 
     <record id="view_repair_order_tree_boat" model="ir.ui.view">
-        <field name="name">repair.order.tree.boat</field>
+        <field name="name">repair.order.list.boat</field>
         <field name="model">repair.order</field>
         <field name="inherit_id" ref="repair.view_repair_order_tree"/>
         <field name="arch" type="xml">
-            <xpath expr="//field[@name='product_id']" position="before">
-                <field name="boat_hull_id"/>
+            <xpath expr="//list/field[@name='product_id']" position="before">
+                <field name="boat_hull_id" optional="show"/>
             </xpath>
         </field>
     </record>

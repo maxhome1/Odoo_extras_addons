@@ -1,5 +1,4 @@
-# -*- coding: utf-8 -*-
-from odoo import api, fields, models
+from odoo import fields, models
 
 
 class ResPartner(models.Model):
@@ -13,13 +12,12 @@ class ResPartner(models.Model):
         Ownership = self.env['boat.hull.ownership'].sudo()
         for partner in self:
             partner.boat_count = len(Ownership.search(
-                [('partner_id', 'child_of', partner.id)]).mapped('hull_id'))
+                [('partner_id', 'child_of', partner.id)]).hull_id)
 
-    @api.multi
     def action_view_boats(self):
         self.ensure_one()
-        action = self.env.ref(
-            'boat_hull_card.action_boat_hull_ownership').read()[0]
+        action = self.env['ir.actions.act_window']._for_xml_id(
+            'boat_hull_card.action_boat_hull_ownership')
         action['domain'] = [('partner_id', 'child_of', self.id)]
         action['context'] = {'default_partner_id': self.id}
         return action

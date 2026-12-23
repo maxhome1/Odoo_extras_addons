@@ -1,5 +1,4 @@
-# -*- coding: utf-8 -*-
-from odoo import api, fields, models
+from odoo import api, fields, models, _
 
 
 class RepairOrder(models.Model):
@@ -8,20 +7,9 @@ class RepairOrder(models.Model):
     boat_hull_id = fields.Many2one(
         'boat.hull', 'Barca', index=True,
         help="Barca su cui si interviene. Si può riparare la barca intera "
-             "(prodotto = modello, matricola = scafo) oppure un singolo "
-             "componente: in entrambi i casi le parti aggiunte/rimosse "
-             "aggiornano la scheda barca.")
-
-    # Il modulo standard azzera la matricola quando cambia il prodotto:
-    # se il prodotto e' il modello della barca selezionata, la ripristiniamo.
-    @api.onchange('product_id')
-    def onchange_product_id(self):
-        parent = getattr(super(RepairOrder, self), 'onchange_product_id', None)
-        res = parent() if parent else None
-        hull = self.boat_hull_id
-        if hull and self.product_id == hull.product_id and not self.lot_id:
-            self.lot_id = hull.lot_id
-        return res
+             "(prodotto = modello, matricola = scafo), un singolo "
+             "componente, oppure indicare solo la barca: in tutti i casi "
+             "le parti aggiunte/rimosse aggiornano la scheda barca.")
 
     @api.onchange('boat_hull_id')
     def _onchange_boat_hull_id(self):
@@ -43,13 +31,14 @@ class RepairOrder(models.Model):
             if hull:
                 self.boat_hull_id = hull
 
-    @api.multi
     def action_repair_done(self):
-        res = super(RepairOrder, self).action_repair_done()
+        res = super().action_repair_done()
         self._boat_hull_update_components()
         return res
 
     def _boat_hull_update_components(self):
+        """Ricambi aggiunti -> componenti installati; parti rimosse o
+        riciclate -> componenti rimossi (restano nello storico)."""
         Hull = self.env['boat.hull']
         Component = self.env['boat.hull.component']
         today = fields.Date.context_today(self)
@@ -61,32 +50,38 @@ class RepairOrder(models.Model):
                     repair.boat_hull_id = hull
             if not hull:
                 continue
-            for op in repair.operations:
-                if op.type == 'add':
-                    Component.create({
-                        'hull_id': hull.id,
-                        'product_id': op.product_id.id,
-                        'lot_id': op.lot_id.id,
-                        'qty': op.product_uom_qty,
-                        'install_date': today,
-                        'origin': 'aftersales',
-                        'repair_id': repair.id,
-                    })
-                elif op.type == 'remove':
-                    domain = [
-                        ('hull_id', '=', hull.id),
-                        ('product_id', '=', op.product_id.id),
-                        ('state', '=', 'installed'),
-                    ]
-                    if op.lot_id:
-                        domain.append(('lot_id', '=', op.lot_id.id))
-                    comp = Component.search(
-                        domain, order='install_date desc, id desc', limit=1)
-                    if comp:
-                        comp.write({
-                            'state': 'removed',
-                            'removal_date': today,
-                            'removal_repair_id': repair.id,
+            moves = repair.move_ids.filtered(lambda m: m.state == 'done')
+            for move in moves:
+                # Una riga per matricola; senza matricola, una riga per movimento
+                lines = move.move_line_ids.filtered(lambda l: l.quantity)
+                entries = [(l.lot_id, l.quantity) for l in lines if l.lot_id] \
+                    or [(self.env['stock.lot'], move.quantity)]
+                for lot, qty in entries:
+                    if move.repair_line_type == 'add':
+                        Component.create({
+                            'hull_id': hull.id,
+                            'product_id': move.product_id.id,
+                            'lot_id': lot.id,
+                            'qty': qty,
+                            'install_date': today,
+                            'origin': 'aftersales',
+                            'repair_id': repair.id,
                         })
-            hull.message_post(body="Componenti aggiornati dalla riparazione %s."
-                              % repair.name)
+                    elif move.repair_line_type in ('remove', 'recycle'):
+                        domain = [
+                            ('hull_id', '=', hull.id),
+                            ('product_id', '=', move.product_id.id),
+                            ('state', '=', 'installed'),
+                        ]
+                        if lot:
+                            domain.append(('lot_id', '=', lot.id))
+                        comp = Component.search(
+                            domain, order='install_date desc, id desc', limit=1)
+                        if comp:
+                            comp.write({
+                                'state': 'removed',
+                                'removal_date': today,
+                                'removal_repair_id': repair.id,
+                            })
+            hull.message_post(body=_(
+                "Componenti aggiornati dalla riparazione %s.", repair.name))

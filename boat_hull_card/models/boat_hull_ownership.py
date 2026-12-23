@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 from odoo import api, fields, models, _
 from odoo.exceptions import ValidationError
 
@@ -12,8 +11,7 @@ class BoatHullOwnership(models.Model):
     hull_id = fields.Many2one(
         'boat.hull', 'Barca', required=True, ondelete='cascade', index=True)
     hull_product_id = fields.Many2one(
-        related='hull_id.product_id', string='Modello barca',
-        store=True, readonly=True)
+        related='hull_id.product_id', string='Modello barca', store=True)
     partner_id = fields.Many2one(
         'res.partner', 'Proprietario', required=True, index=True)
     date_start = fields.Date('Dal')
@@ -35,13 +33,13 @@ class BoatHullOwnership(models.Model):
                     and line.date_end < line.date_start:
                 raise ValidationError(_(
                     "La data di fine possesso non può precedere quella "
-                    "di inizio (%s).") % line.partner_id.display_name)
+                    "di inizio (%s).", line.partner_id.display_name))
 
     @api.constrains('hull_id', 'date_end')
     def _check_single_current(self):
-        for hull in self.mapped('hull_id'):
+        for hull in self.hull_id:
             if len(hull.ownership_ids.filtered(lambda l: not l.date_end)) > 1:
                 raise ValidationError(_(
                     "La barca %s ha più di un proprietario attuale: "
-                    "indica la data di fine per i proprietari precedenti.")
-                    % hull.display_name)
+                    "indica la data di fine per i proprietari precedenti.",
+                    hull.display_name))
