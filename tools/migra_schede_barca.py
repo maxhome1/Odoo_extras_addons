@@ -7,6 +7,14 @@ Cosa copia (in quest'ordine):
   3. schede barca, con armatore attuale e data "Armatore dal"
   4. proprietari precedenti (storico)
   5. componenti installati
+  6. campo Barca nei preventivi e ordini di vendita già presenti in Odoo 18
+
+Passo 6: i preventivi NON vengono creati e cambia solo il campo Barca. Il
+preventivo di Odoo 18 si riconosce dal numero (anche se scritto in "Documento
+di origine" o "Riferimento cliente"), confermato da stesso cliente oppure da
+stesso giorno e imponibile; altrimenti da cliente, giorno e imponibile insieme.
+I casi dubbi vengono saltati e segnalati. Una barca già presente e diversa non
+viene sovrascritta.
 
 Come trova i record in Odoo 18:
   - prodotti: per codice interno, altrimenti per nome identico.
@@ -21,6 +29,10 @@ rilanciando lo script i record vengono aggiornati, non duplicati.
 Uso:
     python migra_schede_barca.py          -> PROVA: legge e controlla, non scrive
     python migra_schede_barca.py --esegui -> copia davvero
+
+    Con --solo-preventivi esegue soltanto il passo 6 (con o senza --esegui):
+    python migra_schede_barca.py --solo-preventivi
+    python migra_schede_barca.py --solo-preventivi --esegui
 
 Prima di usarlo in produzione: provarlo sul database di prova e fare un
 backup di Odoo 18. Odoo 12 viene solo letto.
@@ -39,9 +51,12 @@ URL_V18 = 'http://indirizzo-odoo18:8069'
 DB_V18 = 'nome_database_18'
 USER_V18 = 'utente@esempio.it'
 
+OPZIONI = {'--esegui', '--solo-preventivi'}
 ESEGUI = '--esegui' in sys.argv
+SOLO_PREVENTIVI = '--solo-preventivi' in sys.argv
 PREFISSO = 'v12_'          # ID esterni: __import__.v12_boat_hull_15 ...
 CTX = {'active_test': False, 'tz': 'Europe/Rome'}
+CTX_PREVENTIVI = dict(CTX, tracking_disable=True)
 
 
 class Odoo:
@@ -73,6 +88,81 @@ def m2o(value):
 
 def pulito(value):
     return value if value not in (False, None) else False
+
+
+def norma(testo):
+    return ' '.join((testo or '').split()).lower()
+
+
+def leggi_ordini(odoo, dominio, campi_extra):
+    ordini = odoo.search_read('sale.order', dominio, [
+        'name', 'partner_id', 'date_order', 'amount_untaxed',
+        'boat_hull_id'] + campi_extra, order='id')
+    ids = list({m2o(o['partner_id']) for o in ordini if o['partner_id']})
+    contatti = {}
+    if ids:
+        for p in odoo.call('res.partner', 'read', ids, fields=['name', 'vat']):
+            contatti[p['id']] = p
+    for o in ordini:
+        p = contatti.get(m2o(o['partner_id']), {})
+        o['cliente'] = norma(p.get('name'))
+        o['piva'] = norma(p.get('vat')).replace(' ', '')
+        o['giorno'] = (o['date_order'] or '')[:10]
+    return ordini
+
+
+def stesso_cliente(a, b):
+    if a['cliente'] and a['cliente'] == b['cliente']:
+        return True
+    return bool(a['piva'] and a['piva'] == b['piva'])
+
+
+def stesso_giorno_importo(a, b):
+    return bool(a['giorno'] and a['giorno'] == b['giorno']
+                and abs(a['amount_untaxed'] - b['amount_untaxed']) < 0.01)
+
+
+def trova_ordine(o12, ordini18):
+    """Restituisce (ordine, None) oppure (None, motivo)."""
+    numero = norma(o12['name'])
+    per_numero = [o for o in ordini18 if norma(o['name']) == numero]
+    per_riferimento = [o for o in ordini18 if numero in (
+        norma(o['origin']), norma(o['client_order_ref']))]
+    for gruppo in (per_numero, per_riferimento):
+        ok = [o for o in gruppo
+              if stesso_cliente(o12, o) or stesso_giorno_importo(o12, o)]
+        if len(ok) == 1:
+            return ok[0], None
+        if len(ok) > 1:
+            return None, '{} preventivi possibili in Odoo 18'.format(len(ok))
+    ok = [o for o in ordini18
+          if stesso_cliente(o12, o) and stesso_giorno_importo(o12, o)]
+    if len(ok) == 1:
+        return ok[0], None
+    if len(ok) > 1:
+        return None, '{} preventivi possibili in Odoo 18'.format(len(ok))
+    if per_numero:
+        return None, 'in Odoo 18 lo stesso numero ha cliente e importo diversi'
+    return None, 'preventivo non trovato in Odoo 18'
+
+
+def mappa_barche(v12, v18, ids_v12):
+    """id barca Odoo 12 -> id barca Odoo 18."""
+    esistenti = v18.search_read('boat.hull', [], ['lot_id'])
+    ids_v18 = {b['id'] for b in esistenti}
+    xmlid = {r['name']: r['res_id'] for r in v18.search_read('ir.model.data', [
+        ('module', '=', '__import__'), ('model', '=', 'boat.hull')],
+        ['name', 'res_id'])}
+    mappa = {}
+    for b in v12.call('boat.hull', 'read', ids_v12, fields=['lot_id']):
+        trovata = xmlid.get('v12_boat_hull_{}'.format(b['id']))
+        if trovata not in ids_v18:
+            matricola = norma(b['lot_id'] and b['lot_id'][1])
+            uguali = [x['id'] for x in esistenti if matricola and x['lot_id']
+                      and norma(x['lot_id'][1]) == matricola]
+            trovata = uguali[0] if len(uguali) == 1 else False
+        mappa[b['id']] = trovata
+    return mappa
 
 
 class Migrazione:
@@ -220,7 +310,7 @@ class Migrazione:
 
     # ---------------------------------------------------------- passi
     def passo_modelli(self):
-        print('\n[1/5] Modelli di barca e compatibilità ricambi')
+        print('\n[1/6] Modelli di barca e compatibilità ricambi')
         modelli = self.v12.search_read('product.template', [('is_boat', '=', True)], ['name'])
         for t in modelli:
             varianti = self.v12.call('product.product', 'search',
@@ -274,7 +364,7 @@ class Migrazione:
                                     ['product_tmpl_id'])[0]['product_tmpl_id'][0]
 
     def passo_barche(self):
-        print('\n[2/5] Matricole e  [3/5] Schede barca')
+        print('\n[2/6] Matricole e  [3/6] Schede barca')
         campi = ['name', 'active', 'product_id', 'lot_id', 'hin', 'registration',
                  'build_year', 'owner_id', 'delivery_date', 'warranty_end_date',
                  'home_port', 'state', 'note']
@@ -312,7 +402,7 @@ class Migrazione:
             print('   [OK] {}'.format(etichetta))
 
     def passo_proprietari(self):
-        print('\n[4/5] Proprietari precedenti')
+        print('\n[4/6] Proprietari precedenti')
         if not self.v12_ha_storico:
             print('   (Odoo 12 senza storico proprietari: nulla da copiare)')
             return
@@ -334,7 +424,7 @@ class Migrazione:
             self.scrivi('boat.hull.ownership', r['id'], vals, 'proprietari precedenti')
 
     def passo_componenti(self):
-        print('\n[5/5] Componenti installati')
+        print('\n[5/6] Componenti installati')
         campi = ['hull_id', 'product_id', 'lot_id', 'qty', 'position', 'install_date',
                  'removal_date', 'state', 'origin', 'note']
         for c in self.v12.search_read('boat.hull.component', [], campi, order='id'):
@@ -358,19 +448,70 @@ class Migrazione:
             }
             self.scrivi('boat.hull.component', c['id'], vals, 'componenti')
 
+    def passo_preventivi(self):
+        print('\n[6/6] Campo Barca nei preventivi e ordini di vendita')
+        ordini12 = leggi_ordini(self.v12, [('boat_hull_id', '!=', False)], [])
+        ordini18 = leggi_ordini(self.v18, [], ['origin', 'client_order_ref'])
+        print('   Odoo 12, con barca: {}   Odoo 18, totali: {}'.format(
+            len(ordini12), len(ordini18)))
+        if not ordini12:
+            return
+        barche = mappa_barche(self.v12, self.v18,
+                              list({m2o(o['boat_hull_id']) for o in ordini12}))
+        # Prima tutte le corrispondenze, così due preventivi di Odoo 12 non
+        # possono finire sullo stesso preventivo di Odoo 18.
+        coppie, usi = [], {}
+        for o12 in ordini12:
+            o18, motivo = trova_ordine(o12, ordini18)
+            coppie.append((o12, o18, motivo))
+            if o18:
+                usi[o18['id']] = usi.get(o18['id'], 0) + 1
+        for o12, o18, motivo in coppie:
+            nome_barca = o12['boat_hull_id'][1]
+            id_barca = m2o(o12['boat_hull_id'])
+            barca = self.barche.get(id_barca) or barche.get(id_barca)
+            if o18 and usi[o18['id']] > 1:
+                motivo = '{} di Odoo 18 corrisponde a più preventivi di Odoo 12'.format(
+                    o18['name'])
+            elif o18 and not barca:
+                motivo = 'barca non trovata in Odoo 18'
+            elif o18 and o18['boat_hull_id'] and m2o(o18['boat_hull_id']) != barca:
+                motivo = 'in Odoo 18 {} ha già la barca "{}", non la cambio'.format(
+                    o18['name'], o18['boat_hull_id'][1])
+            if motivo:
+                self.avviso('{} ({}): {}'.format(o12['name'], nome_barca, motivo))
+                self.conta('preventivi saltati')
+                continue
+            if o18['boat_hull_id']:
+                self.conta('preventivi già compilati')
+                continue
+            if ESEGUI:
+                self.v18.call('sale.order', 'write', [o18['id']],
+                              {'boat_hull_id': barca}, context=CTX_PREVENTIVI)
+            self.conta('preventivi compilati' if ESEGUI else 'preventivi da compilare')
+            print('   [OK] {} -> {}: {}'.format(o12['name'], o18['name'], nome_barca))
+
     def esegui(self):
         if not self.v12.has_model('boat.hull'):
             raise RuntimeError('Odoo 12: modulo Scheda Barca non installato')
         if not self.v18.has_model('boat.hull'):
             raise RuntimeError('Odoo 18: installare prima il modulo Scheda Barca')
         self.v12_ha_storico = self.v12.has_model('boat.hull.ownership')
+        if SOLO_PREVENTIVI:
+            self.passo_preventivi()
+            return
         self.passo_modelli()
         self.passo_barche()
         self.passo_proprietari()
         self.passo_componenti()
+        self.passo_preventivi()
 
 
 def main():
+    sconosciute = [a for a in sys.argv[1:] if a not in OPZIONI]
+    if sconosciute:
+        print('[ERRORE] opzione non riconosciuta: ' + ' '.join(sconosciute))
+        sys.exit(1)
     print('=' * 70)
     print('Scheda Barca: copia da Odoo 12 a Odoo 18')
     print('MODALITÀ: ' + ('ESECUZIONE (scrive in Odoo 18)' if ESEGUI

@@ -20,7 +20,7 @@ Ogni branch corrisponde a una versione di Odoo:
 | File | Uso |
 |---|---|
 | `tools/Import_storico_Scheda_Barca.xlsx` | Modello Excel per importare matricole, schede barca, componenti e proprietari precedenti delle barche già consegnate. |
-| `tools/migra_schede_barca.py` | Copia via XML-RPC i dati di Scheda Barca da un Odoo 12 a un Odoo 18 (modalità prova e `--esegui`, rilanciabile senza doppioni). Prima dell'uso impostare indirizzi, database e utenti in cima al file. |
+| `tools/migra_schede_barca.py` | Copia via XML-RPC i dati di Scheda Barca da un Odoo 12 a un Odoo 18 (modalità prova e `--esegui`, rilanciabile senza doppioni). Compila anche il campo Barca nei preventivi già presenti in Odoo 18; con `--solo-preventivi` esegue solo questo passo. Prima dell'uso impostare indirizzi, database e utenti in cima al file. |
 
 ## Passaggio da Odoo 12 a Odoo 18
 
